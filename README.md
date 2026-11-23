@@ -1,159 +1,117 @@
-# Turborepo starter
+# Roastify
 
-This Turborepo starter is maintained by the Turborepo core team.
+Roastify connects to Spotify, reads your listening profile, and uses it to
+generate a personalized comedy roast. It uses your top artists, top tracks,
+and genres from the last six months. Users without Spotify Premium fall back
+to recently played tracks.
 
-## Using this example
+The app does not persist Spotify data in a database. A browser cookie limits
+each browser to one roast every 30 days.
 
-Run the following command:
+## Stack
 
-```sh
-npx create-turbo@latest
+- Next.js 16 with the App Router
+- React 19 and TypeScript
+- Spotify Web API and OAuth
+- Cohere Command R+ for roast generation
+- pnpm workspaces and Turborepo
+
+## Requirements
+
+- Node.js 24 or later
+- pnpm 11 or later
+- A Spotify Developer application
+- A Cohere API key
+
+## Getting started
+
+Install dependencies from the repository root:
+
+```bash
+pnpm install
 ```
 
-## What's inside?
+Create `apps/web/.env.local` from the example file:
 
-This Turborepo includes the following packages/apps:
-
-### Apps and Packages
-
-- `docs`: a [Next.js](https://nextjs.org/) app
-- `web`: another [Next.js](https://nextjs.org/) app
-- `@repo/ui`: a stub React component library shared by both `web` and `docs` applications
-- `@repo/eslint-config`: `eslint` configurations (includes `@next/eslint-plugin-next` and `eslint-config-prettier`)
-- `@repo/typescript-config`: `tsconfig.json`s used throughout the monorepo
-
-Each package/app is 100% [TypeScript](https://www.typescriptlang.org/).
-
-### Utilities
-
-This Turborepo has some additional tools already setup for you:
-
-- [TypeScript](https://www.typescriptlang.org/) for static type checking
-- [ESLint](https://eslint.org/) for code linting
-- [Prettier](https://prettier.io) for code formatting
-
-### Build
-
-To build all apps and packages, run the following command:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo build
+```bash
+cp apps/web/.env.local.example apps/web/.env.local
 ```
 
-Without global `turbo`, use your package manager:
+Set the following values:
 
-```sh
-cd my-turborepo
-npx turbo build
-pnpm exec turbo build
-pnpm exec turbo build
+```env
+SPOTIFY_CLIENT_ID=your_spotify_client_id
+SPOTIFY_CLIENT_SECRET=your_spotify_client_secret
+NEXT_PUBLIC_BASE_URL=http://127.0.0.1:3000
+COHERE_API_KEY=your_cohere_api_key (or any LLM of your choice)
+SESSION_SECRET=your_random_secret
 ```
 
-You can build a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
+Generate a session secret with:
 
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo build --filter=docs
+```bash
+openssl rand -hex 32
 ```
 
-Without global `turbo`:
+In the Spotify Developer Dashboard, register this redirect URI exactly:
 
-```sh
-npx turbo build --filter=docs
-pnpm exec turbo build --filter=docs
-pnpm exec turbo build --filter=docs
+```text
+http://127.0.0.1:3000/api/auth/callback
 ```
 
-### Develop
+Start the development server:
 
-To develop all apps and packages, run the following command:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo dev
+```bash
+pnpm dev
 ```
 
-Without global `turbo`, use your package manager:
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000) in your browser.
 
-```sh
-cd my-turborepo
-npx turbo dev
-pnpm exec turbo dev
-pnpm exec turbo dev
+## Available commands
+
+Run these commands from the repository root:
+
+| Command                   | Description                                    |
+| ------------------------- | ---------------------------------------------- |
+| `pnpm dev`                | Start the web app in development mode          |
+| `pnpm build`              | Build all apps and packages                    |
+| `pnpm --filter web start` | Start the production web server after building |
+| `pnpm lint`               | Run ESLint across the workspace                |
+| `pnpm check-types`        | Run TypeScript checks across the workspace     |
+| `pnpm format`             | Format TypeScript and Markdown files           |
+
+To run a command only for the web app, use the workspace filter:
+
+```bash
+pnpm --filter web build
+pnpm --filter web lint
+pnpm --filter web check-types
 ```
 
-You can develop a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
+## Project structure
 
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo dev --filter=web
+```text
+apps/
+  web/
+    app/             Next.js pages, components, and API routes
+    lib/             Spotify, Cohere, session, and prompt helpers
+packages/
+  ui/                Shared UI package
+  eslint-config/     Shared ESLint configuration
+  typescript-config/ Shared TypeScript configuration
 ```
 
-Without global `turbo`:
+The main flow is:
 
-```sh
-npx turbo dev --filter=web
-pnpm exec turbo dev --filter=web
-pnpm exec turbo dev --filter=web
-```
+1. The user starts Spotify OAuth from the home page.
+2. The callback exchanges the authorization code and stores an encrypted
+   Spotify token in an HTTP-only session cookie.
+3. The roast route fetches Spotify data, builds a prompt, and asks Cohere for
+   the roast.
+4. The result page displays the roast and can export it as an image.
 
-### Remote Caching
+## Deployment
 
-> [!TIP]
-> Vercel Remote Cache is free for all plans. Get started today at [vercel.com](https://vercel.com/signup?utm_source=remote-cache-sdk&utm_campaign=free_remote_cache).
-
-Turborepo can use a technique known as [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching) to share cache artifacts across machines, enabling you to share build caches with your team and CI/CD pipelines.
-
-By default, Turborepo will cache locally. To enable Remote Caching you will need an account with Vercel. If you don't have an account you can [create one](https://vercel.com/signup?utm_source=turborepo-examples), then enter the following commands:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo login
-```
-
-Without global `turbo`, use your package manager:
-
-```sh
-cd my-turborepo
-npx turbo login
-pnpm exec turbo login
-pnpm exec turbo login
-```
-
-This will authenticate the Turborepo CLI with your [Vercel account](https://vercel.com/docs/concepts/personal-accounts/overview).
-
-Next, you can link your Turborepo to your Remote Cache by running the following command from the root of your Turborepo:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo link
-```
-
-Without global `turbo`:
-
-```sh
-npx turbo link
-pnpm exec turbo link
-pnpm exec turbo link
-```
-
-## Useful Links
-
-Learn more about the power of Turborepo:
-
-- [Tasks](https://turborepo.dev/docs/crafting-your-repository/running-tasks)
-- [Caching](https://turborepo.dev/docs/crafting-your-repository/caching)
-- [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching)
-- [Filtering](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters)
-- [Configuration Options](https://turborepo.dev/docs/reference/configuration)
-- [CLI Usage](https://turborepo.dev/docs/reference/command-line-reference)
+Set the same environment variables in the deployment environment, using the
+production URL for `NEXT_PUBLIC_BASE_URL`. Add the matching production
+`/api/auth/callback` URL to the Spotify application before deploying.
