@@ -5,6 +5,7 @@ import axios from 'axios';
 import RoastLoading from '../components/RoastLoading';
 import RoastCard from '../components/RoastCard';
 import OopsView from '../components/OopsView';
+import { loadStoredRoast, saveStoredRoast } from '../../lib/storage';
 import type { SpotifyData } from '../../lib/spotify';
 import styles from './page.module.css';
 
@@ -22,6 +23,7 @@ export default function RoastPage() {
     axios
       .post<RoastResult>('/api/roast')
       .then((res) => {
+        saveStoredRoast(res.data);
         setResult(res.data);
         setState('done');
       })
@@ -31,7 +33,13 @@ export default function RoastPage() {
         const msg = err.response?.data?.error ?? '';
 
         if (status === 429) {
-          setState('used');
+          const saved = loadStoredRoast();
+          if (saved) {
+            setResult(saved);
+            setState('done');
+          } else {
+            setState('used');
+          }
         } else if (status === 401) {
           window.location.href = '/';
         } else if (code === 'NO_PREMIUM' || (status === 403 && /premium|subscription/i.test(msg))) {

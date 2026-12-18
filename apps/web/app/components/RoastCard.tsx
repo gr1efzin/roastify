@@ -2,6 +2,7 @@
 
 import { useRef } from 'react';
 import { toPng } from 'html-to-image';
+import { clearStoredRoast } from '../../lib/storage';
 import type { SpotifyData } from '../../lib/spotify';
 import styles from './RoastCard.module.css';
 
@@ -49,7 +50,7 @@ export default function RoastCard({ roast, data }: { roast: string; data: Spotif
         <button type="button" className={styles.downloadBtn} onClick={handleDownload}>
           <span className={styles.downloadInner}>Save the roast</span>
         </button>
-        <a href="/api/auth/logout" className={styles.logoutLink}>
+        <a href="/api/auth/logout" className={styles.logoutLink} onClick={clearStoredRoast}>
           Different account
         </a>
       </div>

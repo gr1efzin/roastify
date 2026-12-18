@@ -1,8 +1,21 @@
 import { NextResponse } from 'next/server';
-import { getSessionToken, isAlreadyRoasted } from '../../../lib/session';
+import {
+  encryptRoast,
+  getCachedRoast,
+  getSessionToken,
+  isAlreadyRoasted,
+} from '../../../lib/session';
 import { getUserProfile, getTopArtists, getTopTracks, getRecentlyPlayed, extractTopGenres } from '../../../lib/spotify';
 import { buildRoastPrompt } from '../../../lib/prompts';
 import { generateRoast } from '../../../lib/llm';
+
+const ROAST_COOKIE_OPTS = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax' as const,
+  maxAge: 60 * 60 * 24 * 30, // 30 days
+  path: '/',
+};
 
 function getErrorMessage(err: unknown): string {
   const axiosErr = err as { response?: { data?: unknown }; message?: string };
@@ -19,7 +32,13 @@ function isSubscriptionError(status: number | undefined, message: string): boole
 }
 
 export async function POST() {
-  // Rate limit: one roast per browser
+  // Return the initial roast if this browser already generated one
+  const cached = await getCachedRoast();
+  if (cached) {
+    return NextResponse.json(cached);
+  }
+
+  // Rate limit: one roast per browser when no cookie cache exists
   if (await isAlreadyRoasted()) {
     return NextResponse.json(
       { error: "You've already been roasted! Try a different browser 😈" },
@@ -59,13 +78,11 @@ export async function POST() {
     const roast = await generateRoast(prompt);
 
     const res = NextResponse.json({ roast, data: spotifyData });
-    res.cookies.set('roast_used', '1', {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 60 * 60 * 24 * 30, // 30 days
-      path: '/',
-    });
+    res.cookies.set('roast_used', '2', ROAST_COOKIE_OPTS);
+    const packedRoast = encryptRoast(roast, spotifyData);
+    if (packedRoast) {
+      res.cookies.set('roast_cache', packedRoast, ROAST_COOKIE_OPTS);
+    }
     return res;
   } catch (err: unknown) {
     // Log the full upstream error so we can debug in the terminal

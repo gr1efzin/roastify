@@ -6,5 +6,6 @@ export async function GET() {
   const res = NextResponse.redirect(base);
   res.cookies.delete('spotify_session');
   res.cookies.delete('roast_used');
+  res.cookies.delete('roast_cache');
   return res;
 }

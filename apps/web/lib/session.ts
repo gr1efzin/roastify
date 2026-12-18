@@ -1,8 +1,10 @@
 import { cookies } from 'next/headers';
 import crypto from 'crypto';
+import zlib from 'zlib';
+import type { SpotifyData } from './spotify';
 
 const ALG = 'aes-256-gcm';
-const KEY_LEN = 32;
+const MAX_ROAST_COOKIE_LEN = 3800;
 
 function getKey(): Buffer {
   const secret = process.env.SESSION_SECRET;
@@ -11,21 +13,28 @@ function getKey(): Buffer {
   return crypto.createHash('sha256').update(secret).digest();
 }
 
-export function encryptToken(token: string): string {
+function seal(plain: Buffer, encoding: BufferEncoding): string {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv(ALG, getKey(), iv);
-  const encrypted = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()]);
+  const encrypted = Buffer.concat([cipher.update(plain), cipher.final()]);
   const tag = cipher.getAuthTag();
-  // Pack: iv(12) + tag(16) + encrypted — all hex
-  return [iv.toString('hex'), tag.toString('hex'), encrypted.toString('hex')].join('.');
+  return [iv.toString(encoding), tag.toString(encoding), encrypted.toString(encoding)].join('.');
+}
+
+function unseal(packed: string, encoding: BufferEncoding): Buffer {
+  const [ivPart, tagPart, encPart] = packed.split('.');
+  if (!ivPart || !tagPart || !encPart) throw new Error('Invalid session');
+  const decipher = crypto.createDecipheriv(ALG, getKey(), Buffer.from(ivPart, encoding));
+  decipher.setAuthTag(Buffer.from(tagPart, encoding));
+  return Buffer.concat([decipher.update(Buffer.from(encPart, encoding)), decipher.final()]);
+}
+
+export function encryptToken(token: string): string {
+  return seal(Buffer.from(token, 'utf8'), 'hex');
 }
 
 export function decryptToken(packed: string): string {
-  const [ivHex, tagHex, encHex] = packed.split('.');
-  if (!ivHex || !tagHex || !encHex) throw new Error('Invalid session');
-  const decipher = crypto.createDecipheriv(ALG, getKey(), Buffer.from(ivHex, 'hex'));
-  decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
-  return decipher.update(Buffer.from(encHex, 'hex')).toString('utf8') + decipher.final('utf8');
+  return unseal(packed, 'hex').toString('utf8');
 }
 
 export async function getSessionToken(): Promise<string | null> {
@@ -41,5 +50,52 @@ export async function getSessionToken(): Promise<string | null> {
 
 export async function isAlreadyRoasted(): Promise<boolean> {
   const store = await cookies();
-  return store.has('roast_used');
+  return store.get('roast_used')?.value === '2';
+}
+
+function compactSpotifyData(data: SpotifyData): SpotifyData {
+  return {
+    profile: {
+      id: data.profile?.id ?? '',
+      display_name: data.profile?.display_name ?? null,
+      images: [],
+    },
+    topArtists: (data.topArtists ?? []).slice(0, 5).map((a) => ({
+      id: a.id,
+      name: a.name,
+      images: a.images?.[0]?.url ? [{ url: a.images[0].url }] : [],
+    })),
+    topTracks: (data.topTracks ?? []).slice(0, 3).map((t) => ({
+      id: t.id,
+      name: t.name,
+      artists: t.artists?.[0]?.name ? [{ id: t.artists[0].id ?? '', name: t.artists[0].name }] : [],
+    })),
+    topGenres: data.topGenres?.[0] ? [data.topGenres[0]] : [],
+  };
+}
+
+export function encryptRoast(roast: string, data: SpotifyData): string | null {
+  const payload = JSON.stringify({ roast, data: compactSpotifyData(data) });
+  const compressed = zlib.deflateRawSync(Buffer.from(payload, 'utf8'));
+  const packed = seal(compressed, 'base64url');
+  return packed.length <= MAX_ROAST_COOKIE_LEN ? packed : null;
+}
+
+export async function getCachedRoast(): Promise<{ roast: string; data: SpotifyData } | null> {
+  const store = await cookies();
+  const raw = store.get('roast_cache')?.value;
+  if (!raw) return null;
+  try {
+    const compressed = unseal(raw, 'base64url');
+    const parsed = JSON.parse(zlib.inflateRawSync(compressed).toString('utf8')) as {
+      roast?: unknown;
+      data?: SpotifyData;
+    };
+    if (typeof parsed.roast === 'string' && parsed.data) {
+      return { roast: parsed.roast, data: parsed.data };
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
