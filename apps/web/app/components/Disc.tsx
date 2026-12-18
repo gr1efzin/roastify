@@ -1,6 +1,12 @@
 import { useId } from 'react';
 import styles from './Disc.module.css';
 
+const BITE_START = '379.7 248.1';
+const BITE_CURVE = 'C358 256 344 270 350 286 C356 304 334 326 319.6 342.5';
+
+const DISC_PATH = `M200 14 A186 186 0 0 1 ${BITE_START} ${BITE_CURVE} A186 186 0 1 1 200 14Z`;
+const BITE_EDGE = `M${BITE_START} ${BITE_CURVE}`;
+
 export default function Disc({ spin = false }: { spin?: boolean }) {
   const uid = useId().replace(/:/g, '');
   const clip = `${uid}-face`;
@@ -16,7 +22,7 @@ export default function Disc({ spin = false }: { spin?: boolean }) {
     >
       <defs>
         <clipPath id={clip}>
-          <circle cx="200" cy="200" r="186" />
+          <path d={DISC_PATH} />
         </clipPath>
         <radialGradient id={fill} cx="34%" cy="28%" r="72%">
           <stop offset="0%" stopColor="#3a241c" />
@@ -25,14 +31,7 @@ export default function Disc({ spin = false }: { spin?: boolean }) {
         </radialGradient>
       </defs>
 
-      <path
-        fill={`url(#${fill})`}
-        d="M200 14
-           A186 186 0 1 1 372 246
-           C354 258 348 278 362 296
-           C376 316 368 340 346 354
-           A186 186 0 0 1 200 14Z"
-      />
+      <path fill={`url(#${fill})`} d={DISC_PATH} />
 
       <g clipPath={`url(#${clip})`} stroke="#2a1c18" strokeWidth="1" fill="none">
         {grooves.map((r) => (
@@ -48,6 +47,7 @@ export default function Disc({ spin = false }: { spin?: boolean }) {
         fill="#f3e4da"
         opacity="0.08"
         transform="rotate(-26 148 112)"
+        clipPath={`url(#${clip})`}
       />
 
       <circle cx="200" cy="200" r="78" fill="#e8d2c4" />
@@ -69,9 +69,12 @@ export default function Disc({ spin = false }: { spin?: boolean }) {
       </text>
 
       <path
-        fill="#0c0808"
-        opacity="0.55"
-        d="M350 250 C356 268 368 292 354 318 C338 340 320 350 346 354 C368 340 376 316 372 246 C360 248 352 248 350 250Z"
+        d={BITE_EDGE}
+        fill="none"
+        stroke="#0c0808"
+        strokeWidth="14"
+        opacity="0.6"
+        clipPath={`url(#${clip})`}
       />
     </svg>
   );

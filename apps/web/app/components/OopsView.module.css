@@ -1,0 +1,70 @@
+.page {
+  min-height: 100svh;
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: 64px 24px 80px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 18px;
+}
+
+.disc {
+  width: 96px;
+  margin-bottom: 6px;
+  opacity: 0.9;
+}
+
+.kicker {
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fail);
+}
+
+.title {
+  font-family: var(--display);
+  font-size: clamp(2.6rem, 9vw, 4.2rem);
+  line-height: 0.92;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--heat);
+}
+
+.copy {
+  font-size: 1.05rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.note {
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.homeLink {
+  margin-top: 10px;
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 16px 26px;
+  background: var(--acid);
+  color: var(--acid-ink);
+  font-weight: 600;
+  transform: skewX(-10deg);
+}
+
+.homeLinkInner {
+  display: inline-block;
+  transform: skewX(10deg);
+}
+
+.homeLink:hover {
+  background: #2be36c;
+}
+
+.homeLink:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+}

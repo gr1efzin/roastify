@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import axios from 'axios';
 import RoastLoading from '../components/RoastLoading';
 import RoastCard from '../components/RoastCard';
+import OopsView from '../components/OopsView';
 import type { SpotifyData } from '../../lib/spotify';
 import styles from './page.module.css';
 
@@ -13,7 +14,7 @@ interface RoastResult {
 }
 
 export default function RoastPage() {
-  const [state, setState] = useState<'loading' | 'done' | 'error' | 'used'>('loading');
+  const [state, setState] = useState<'loading' | 'done' | 'error' | 'used' | 'no_premium'>('loading');
   const [result, setResult] = useState<RoastResult | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -25,12 +26,18 @@ export default function RoastPage() {
         setState('done');
       })
       .catch((err) => {
-        if (err.response?.status === 429) {
+        const status = err.response?.status;
+        const code = err.response?.data?.code;
+        const msg = err.response?.data?.error ?? '';
+
+        if (status === 429) {
           setState('used');
-        } else if (err.response?.status === 401) {
+        } else if (status === 401) {
           window.location.href = '/';
+        } else if (code === 'NO_PREMIUM' || (status === 403 && /premium|subscription/i.test(msg))) {
+          setState('no_premium');
         } else {
-          setErrorMsg(err.response?.data?.error ?? 'Something went wrong.');
+          setErrorMsg(msg || 'Something went wrong.');
           setState('error');
         }
       });
@@ -42,6 +49,10 @@ export default function RoastPage() {
         <RoastLoading />
       </main>
     );
+  }
+
+  if (state === 'no_premium') {
+    return <OopsView />;
   }
 
   if (state === 'done' && result) {

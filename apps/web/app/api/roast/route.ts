@@ -4,6 +4,20 @@ import { getUserProfile, getTopArtists, getTopTracks, getRecentlyPlayed, extract
 import { buildRoastPrompt } from '../../../lib/prompts';
 import { generateRoast } from '../../../lib/llm';
 
+function getErrorMessage(err: unknown): string {
+  const axiosErr = err as { response?: { data?: unknown }; message?: string };
+  if (axiosErr.response?.data) {
+    return typeof axiosErr.response.data === 'string'
+      ? axiosErr.response.data
+      : JSON.stringify(axiosErr.response.data);
+  }
+  return axiosErr.message ?? 'Unknown error';
+}
+
+function isSubscriptionError(status: number | undefined, message: string): boolean {
+  return status === 403 && /premium|subscription/i.test(message);
+}
+
 export async function POST() {
   // Rate limit: one roast per browser
   if (await isAlreadyRoasted()) {
@@ -29,7 +43,7 @@ export async function POST() {
       ]);
     } catch (e: unknown) {
       const status = (e as { response?: { status: number } }).response?.status;
-      if (status === 403) {
+      if (status === 403 && !isSubscriptionError(status, getErrorMessage(e))) {
         // shortcut: no Premium — use recently-played instead, genres will be empty
         const recent = await getRecentlyPlayed(token, 50);
         topArtists = recent.artists;
@@ -56,15 +70,16 @@ export async function POST() {
   } catch (err: unknown) {
     // Log the full upstream error so we can debug in the terminal
     const axiosErr = err as { response?: { status: number; data: unknown }; message?: string };
+    const status = axiosErr.response?.status ?? 500;
+    const message = getErrorMessage(err);
     if (axiosErr.response) {
-      console.error('[roast] upstream error', axiosErr.response.status, JSON.stringify(axiosErr.response.data));
+      console.error('[roast] upstream error', status, message);
     } else {
       console.error('[roast] error', axiosErr.message);
     }
-    const message = axiosErr.response?.data
-      ? JSON.stringify(axiosErr.response.data)
-      : (axiosErr.message ?? 'Unknown error');
-    const status = axiosErr.response?.status ?? 500;
+    if (isSubscriptionError(status, message)) {
+      return NextResponse.json({ error: message, code: 'NO_PREMIUM' }, { status: 403 });
+    }
     return NextResponse.json({ error: message }, { status });
   }
 }
