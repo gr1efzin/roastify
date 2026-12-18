@@ -7,9 +7,9 @@ import styles from './RoastCard.module.css';
 
 export default function RoastCard({ roast, data }: { roast: string; data: SpotifyData }) {
   const cardRef = useRef<HTMLDivElement>(null);
-  const topArtists = data.topArtists.slice(0, 5);
-  const topTracks = data.topTracks.slice(0, 3);
-  const topGenre = data.topGenres[0] ?? 'unfiled';
+  const topArtists = (data.topArtists ?? []).slice(0, 5);
+  const topTracks = (data.topTracks ?? []).slice(0, 3);
+  const topGenre = data.topGenres?.[0] ?? 'unfiled';
 
   const handleDownload = async () => {
     if (!cardRef.current) return;
@@ -24,7 +24,7 @@ export default function RoastCard({ roast, data }: { roast: string; data: Spotif
     <div className={styles.wrapper}>
       <div ref={cardRef} className={styles.card}>
         <p className={styles.logo}>Roastify</p>
-        <p className={styles.username}>{data.profile.display_name}</p>
+        <p className={styles.username}>{data.profile?.display_name || 'Your Spotify'}</p>
         <p className={styles.roastText}>{roast}</p>
         <ol className={styles.evidence}>
           {topArtists.map((a) => (
@@ -35,7 +35,7 @@ export default function RoastCard({ roast, data }: { roast: string; data: Spotif
           {topTracks.map((t) => (
             <li key={t.id}>
               {t.name}
-              {t.artists[0] ? ` - ${t.artists[0].name}` : ''}
+              {t.artists?.[0]?.name ? ` - ${t.artists[0].name}` : ''}
             </li>
           ))}
         </ul>

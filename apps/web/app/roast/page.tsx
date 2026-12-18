@@ -52,12 +52,12 @@ export default function RoastPage() {
             Roastify
           </a>
           <header className={styles.header}>
-            <h1 className={styles.title}>{result.data.profile.display_name}</h1>
+            <h1 className={styles.title}>{result.data.profile?.display_name || 'Your Spotify'}</h1>
             <p className={styles.sub}>Here is your roast. Last six months. Nothing was stored.</p>
           </header>
 
           <ul className={styles.artistRow}>
-            {result.data.topArtists.slice(0, 5).map((artist) => (
+            {(result.data.topArtists ?? []).slice(0, 5).map((artist) => (
               <li key={artist.id} className={styles.artistCard}>
                 {artist.images?.[0]?.url ? (
                   // eslint-disable-next-line @next/next/no-img-element

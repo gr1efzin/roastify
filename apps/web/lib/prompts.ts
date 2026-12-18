@@ -1,13 +1,20 @@
 import type { SpotifyData } from './spotify';
 
 export function buildRoastPrompt(data: SpotifyData): string {
-  const artists = data.topArtists.slice(0, 8).map((a) => a.name).join(', ');
-  const tracks = data.topTracks
-    .slice(0, 5)
-    .map((t) => `"${t.name}" by ${t.artists[0]?.name}`)
+  const artists = (data.topArtists ?? [])
+    .slice(0, 8)
+    .map((a) => a.name)
+    .filter(Boolean)
     .join(', ');
-  const genres = data.topGenres.join(', ');
-  const name = data.profile.display_name || 'this person';
+  const tracks = (data.topTracks ?? [])
+    .slice(0, 5)
+    .map((t) => {
+      const artistName = t.artists?.[0]?.name;
+      return artistName ? `"${t.name}" by ${artistName}` : `"${t.name}"`;
+    })
+    .join(', ');
+  const genres = (data.topGenres ?? []).join(', ');
+  const name = data.profile?.display_name || 'this person';
 
   return `You are the most savage, ruthless comedy roast writer alive. Your job is to absolutely DESTROY ${name}'s music taste based on their Spotify data. No mercy. No softening. No diplomatic qualifiers.
 
@@ -22,9 +29,8 @@ Rules:
 - Do NOT include any disclaimers, apologies, or softening language whatsoever
 
 Their Spotify data:
-- Top Artists: ${artists}
-- Top Tracks: ${tracks}
-- Top Genres: ${genres}
+- Top Artists: ${artists || 'none'}
+- Top Tracks: ${tracks || 'none'}${genres ? `\n- Top Genres: ${genres}` : ''}
 
 Now destroy them:`;
 }
