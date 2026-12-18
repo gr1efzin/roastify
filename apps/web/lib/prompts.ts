@@ -1,20 +1,47 @@
 import type { SpotifyData } from './spotify';
 
-export function buildRoastPrompt(data: SpotifyData): string {
+const MAX_NAME_LEN = 40;
+const MAX_ARTIST_LEN = 60;
+const MAX_TRACK_LEN = 80;
+const MAX_GENRE_LEN = 40;
+
+function sanitizeText(value: unknown, maxLen: number): string {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+export function buildRoastPrompt(
+  data: SpotifyData,
+  options: { maxArtists?: number; maxTracks?: number } = {}
+): string {
+  const maxArtists = options.maxArtists ?? 8;
+  const maxTracks = options.maxTracks ?? 5;
+
   const artists = (data.topArtists ?? [])
-    .slice(0, 8)
-    .map((a) => a.name)
+    .slice(0, maxArtists)
+    .map((a) => sanitizeText(a?.name, MAX_ARTIST_LEN))
     .filter(Boolean)
     .join(', ');
   const tracks = (data.topTracks ?? [])
-    .slice(0, 5)
+    .slice(0, maxTracks)
     .map((t) => {
-      const artistName = t.artists?.[0]?.name;
-      return artistName ? `"${t.name}" by ${artistName}` : `"${t.name}"`;
+      const trackName = sanitizeText(t?.name, MAX_TRACK_LEN);
+      if (!trackName) return '';
+      const artistName = sanitizeText(t?.artists?.[0]?.name, MAX_ARTIST_LEN);
+      return artistName ? `"${trackName}" by ${artistName}` : `"${trackName}"`;
     })
+    .filter(Boolean)
     .join(', ');
-  const genres = (data.topGenres ?? []).join(', ');
-  const name = data.profile?.display_name || 'this person';
+  const genres = (data.topGenres ?? [])
+    .slice(0, 8)
+    .map((g) => sanitizeText(g, MAX_GENRE_LEN))
+    .filter(Boolean)
+    .join(', ');
+  const name = sanitizeText(data.profile?.display_name, MAX_NAME_LEN) || 'this person';
 
   return `You are the most savage, ruthless comedy roast writer alive. Your job is to absolutely DESTROY ${name}'s music taste based on their Spotify data. No mercy. No softening. No diplomatic qualifiers.
 

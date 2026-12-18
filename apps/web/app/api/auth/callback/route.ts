@@ -36,14 +36,22 @@ export async function GET(request: Request) {
       { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }
     );
 
+    if (!tokens?.access_token || typeof tokens.access_token !== 'string') {
+      throw new Error('Missing Spotify access token');
+    }
+
     const encrypted = encryptToken(tokens.access_token);
+    const maxAge =
+      typeof tokens.expires_in === 'number' && Number.isFinite(tokens.expires_in) && tokens.expires_in > 0
+        ? tokens.expires_in
+        : 3600;
     const res = NextResponse.redirect(`${base}/roast`);
 
     res.cookies.set('spotify_session', encrypted, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      maxAge: tokens.expires_in,
+      maxAge,
       path: '/',
     });
     res.cookies.delete('spotify_state');

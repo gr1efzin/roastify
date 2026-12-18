@@ -7,7 +7,7 @@ import {
 } from '../../../lib/session';
 import { getUserProfile, getTopArtists, getTopTracks, getRecentlyPlayed, extractTopGenres } from '../../../lib/spotify';
 import { buildRoastPrompt } from '../../../lib/prompts';
-import { generateRoast } from '../../../lib/llm';
+import { generateRoast, LlmError } from '../../../lib/llm';
 
 const ROAST_COOKIE_OPTS = {
   httpOnly: true,
@@ -31,10 +31,6 @@ function isSubscriptionError(status: number | undefined, message: string): boole
   return status === 403 && /premium|subscription/i.test(message);
 }
 
-function isLlmBillingError(status: number | undefined, message: string): boolean {
-  return status === 402 || status === 429 || /credit|quota|billing|trial|limit/i.test(message);
-}
-
 function brokeLlmResponse() {
   return NextResponse.json(
     {
@@ -45,14 +41,51 @@ function brokeLlmResponse() {
   );
 }
 
-export async function POST(request: Request) {
-  let regenerate = false;
+async function parseRequestBody(request: Request): Promise<{ ok: true; regenerate: boolean } | { ok: false; error: string }> {
+  let raw = '';
   try {
-    const body = (await request.json()) as { regenerate?: boolean };
-    regenerate = Boolean(body?.regenerate);
+    raw = await request.text();
   } catch {
-    // Empty body on initial roast load
+    return { ok: false, error: 'Unable to read request body.' };
   }
+  if (!raw.trim()) return { ok: true, regenerate: false };
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, error: 'Invalid JSON request body.' };
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+
+  const record = parsed as Record<string, unknown>;
+  if ('regenerate' in record && typeof record.regenerate !== 'boolean') {
+    return { ok: false, error: 'Invalid regenerate flag.' };
+  }
+
+  return { ok: true, regenerate: Boolean(record.regenerate) };
+}
+
+async function generateWithTokenRetry(spotifyData: Parameters<typeof buildRoastPrompt>[0]): Promise<string> {
+  try {
+    return await generateRoast(buildRoastPrompt(spotifyData));
+  } catch (err: unknown) {
+    if (err instanceof LlmError && err.code === 'TOKEN_LIMIT') {
+      return generateRoast(buildRoastPrompt(spotifyData, { maxArtists: 3, maxTracks: 3 }));
+    }
+    throw err;
+  }
+}
+
+export async function POST(request: Request) {
+  const parsedBody = await parseRequestBody(request);
+  if (!parsedBody.ok) {
+    return NextResponse.json({ error: parsedBody.error, code: 'BAD_INPUT' }, { status: 400 });
+  }
+  const { regenerate } = parsedBody;
 
   const cached = await getCachedRoast();
   const alreadyRoasted = await isAlreadyRoasted();
@@ -85,6 +118,11 @@ export async function POST(request: Request) {
         getTopArtists(token, 20),
         getTopTracks(token, 20),
       ]);
+      if (topArtists.length === 0 && topTracks.length === 0) {
+        const recent = await getRecentlyPlayed(token, 50);
+        topArtists = recent.artists;
+        topTracks = recent.tracks;
+      }
     } catch (e: unknown) {
       const status = (e as { response?: { status: number } }).response?.status;
       if (status === 403 && !isSubscriptionError(status, getErrorMessage(e))) {
@@ -97,21 +135,36 @@ export async function POST(request: Request) {
       }
     }
 
+    if (topArtists.length === 0 && topTracks.length === 0) {
+      return NextResponse.json(
+        {
+          error: 'Your Spotify history is empty — stream a few songs first so there is something to roast.',
+          code: 'BAD_INPUT',
+        },
+        { status: 422 }
+      );
+    }
+
     const topGenres = extractTopGenres(topArtists);
     const spotifyData = { profile, topArtists, topTracks, topGenres };
-    const prompt = buildRoastPrompt(spotifyData);
 
     let roast: string;
     try {
-      roast = await generateRoast(prompt);
+      roast = await generateWithTokenRetry(spotifyData);
     } catch (llmErr: unknown) {
-      const llmStatus = (llmErr as { response?: { status?: number } }).response?.status;
       const llmMessage = getErrorMessage(llmErr);
-      if (isLlmBillingError(llmStatus, llmMessage)) {
-        console.error('[roast] llm error', llmStatus, llmMessage);
-        return brokeLlmResponse();
+      console.error('[roast] llm error', llmMessage);
+      if (llmErr instanceof LlmError) {
+        if (llmErr.code === 'BROKE_LLM') return brokeLlmResponse();
+        if (llmErr.code === 'TOKEN_LIMIT') {
+          return NextResponse.json({ error: llmErr.message, code: 'TOKEN_LIMIT' }, { status: 422 });
+        }
+        return NextResponse.json({ error: llmErr.message, code: 'EMPTY_OUTPUT' }, { status: 502 });
       }
-      throw llmErr;
+      return NextResponse.json(
+        { error: 'The roast crashed mid-generation.', code: 'GENERATION_FAILED' },
+        { status: 502 }
+      );
     }
 
     const res = NextResponse.json({ roast, data: spotifyData });
@@ -134,6 +187,9 @@ export async function POST(request: Request) {
     if (isSubscriptionError(status, message)) {
       return NextResponse.json({ error: message, code: 'NO_PREMIUM' }, { status: 403 });
     }
-    return NextResponse.json({ error: message }, { status });
+    if (status === 401) {
+      return NextResponse.json({ error: message }, { status: 401 });
+    }
+    return NextResponse.json({ error: message, code: 'GENERATION_FAILED' }, { status });
   }
 }

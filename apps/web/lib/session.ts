@@ -81,17 +81,25 @@ export function encryptRoast(roast: string, data: SpotifyData): string | null {
   return packed.length <= MAX_ROAST_COOKIE_LEN ? packed : null;
 }
 
+function isValidRoastPayload(parsed: unknown): parsed is { roast: string; data: SpotifyData } {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+  const candidate = parsed as { roast?: unknown; data?: unknown };
+  if (typeof candidate.roast !== 'string' || !candidate.roast.trim()) return false;
+  if (!candidate.data || typeof candidate.data !== 'object' || Array.isArray(candidate.data)) {
+    return false;
+  }
+  const data = candidate.data as Partial<SpotifyData>;
+  return Array.isArray(data.topArtists) && Array.isArray(data.topTracks);
+}
+
 export async function getCachedRoast(): Promise<{ roast: string; data: SpotifyData } | null> {
   const store = await cookies();
   const raw = store.get('roast_cache')?.value;
   if (!raw) return null;
   try {
     const compressed = unseal(raw, 'base64url');
-    const parsed = JSON.parse(zlib.inflateRawSync(compressed).toString('utf8')) as {
-      roast?: unknown;
-      data?: SpotifyData;
-    };
-    if (typeof parsed.roast === 'string' && parsed.data) {
+    const parsed: unknown = JSON.parse(zlib.inflateRawSync(compressed).toString('utf8'));
+    if (isValidRoastPayload(parsed)) {
       return { roast: parsed.roast, data: parsed.data };
     }
     return null;

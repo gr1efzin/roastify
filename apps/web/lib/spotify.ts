@@ -1,14 +1,37 @@
 import axios from 'axios';
 
-const spotifyApi = axios.create({ baseURL: 'https://api.spotify.com/v1' });
+const spotifyApi = axios.create({
+  baseURL: 'https://api.spotify.com/v1',
+  timeout: 15_000,
+});
 
 function authHeaders(token: string) {
   return { Authorization: `Bearer ${token}` };
 }
 
-export async function getUserProfile(token: string) {
+function isValidNamedItem<T extends { id?: unknown; name?: unknown }>(
+  item: T | null | undefined
+): item is T & { id: string; name: string } {
+  return Boolean(
+    item &&
+      typeof item === 'object' &&
+      typeof item.id === 'string' &&
+      item.id.length > 0 &&
+      typeof item.name === 'string' &&
+      item.name.trim().length > 0
+  );
+}
+
+export async function getUserProfile(token: string): Promise<SpotifyProfile> {
   const { data } = await spotifyApi.get('/me', { headers: authHeaders(token) });
-  return data;
+  if (!data || typeof data !== 'object' || typeof data.id !== 'string') {
+    throw new Error('Invalid Spotify profile response');
+  }
+  return {
+    id: data.id,
+    display_name: typeof data.display_name === 'string' ? data.display_name : null,
+    images: Array.isArray(data.images) ? data.images : [],
+  };
 }
 
 export async function getRecentlyPlayed(token: string, limit = 50) {
@@ -20,15 +43,16 @@ export async function getRecentlyPlayed(token: string, limit = 50) {
   const tracks: SpotifyTrack[] = [];
   const artistMap = new Map<string, SpotifyArtist>();
   const seen = new Set<string>();
-  for (const item of (data.items ?? []) as { track?: SpotifyTrack | null }[]) {
+  const items = Array.isArray(data?.items) ? (data.items as { track?: SpotifyTrack | null }[]) : [];
+  for (const item of items) {
     const track = item?.track;
-    if (!track?.id) continue;
+    if (!isValidNamedItem(track)) continue;
     if (!seen.has(track.id)) {
       seen.add(track.id);
       tracks.push(track);
     }
-    for (const a of track.artists ?? []) {
-      if (a?.id && !artistMap.has(a.id)) {
+    for (const a of Array.isArray(track.artists) ? track.artists : []) {
+      if (isValidNamedItem(a) && !artistMap.has(a.id)) {
         artistMap.set(a.id, { id: a.id, name: a.name, genres: [], images: [], popularity: 0 });
       }
     }
@@ -41,9 +65,8 @@ export async function getTopArtists(token: string, limit = 20) {
     params: { time_range: 'medium_term', limit },
     headers: authHeaders(token),
   });
-  return ((data.items ?? []) as (SpotifyArtist | null)[]).filter(
-    (a): a is SpotifyArtist => Boolean(a)
-  );
+  const items = Array.isArray(data?.items) ? (data.items as (SpotifyArtist | null)[]) : [];
+  return items.filter(isValidNamedItem);
 }
 
 export async function getTopTracks(token: string, limit = 20) {
@@ -51,9 +74,8 @@ export async function getTopTracks(token: string, limit = 20) {
     params: { time_range: 'medium_term', limit },
     headers: authHeaders(token),
   });
-  return ((data.items ?? []) as (SpotifyTrack | null)[]).filter(
-    (t): t is SpotifyTrack => Boolean(t)
-  );
+  const items = Array.isArray(data?.items) ? (data.items as (SpotifyTrack | null)[]) : [];
+  return items.filter(isValidNamedItem);
 }
 
 export function extractTopGenres(artists: SpotifyArtist[]): string[] {
@@ -61,7 +83,7 @@ export function extractTopGenres(artists: SpotifyArtist[]): string[] {
   for (const artist of artists ?? []) {
     if (!Array.isArray(artist?.genres)) continue;
     for (const genre of artist.genres) {
-      if (genre) {
+      if (typeof genre === 'string' && genre.trim()) {
         counts.set(genre, (counts.get(genre) ?? 0) + 1);
       }
     }
