@@ -6,7 +6,17 @@ import { clearStoredRoast } from '../../lib/storage';
 import type { SpotifyData } from '../../lib/spotify';
 import styles from './RoastCard.module.css';
 
-export default function RoastCard({ roast, data }: { roast: string; data: SpotifyData }) {
+export default function RoastCard({
+  roast,
+  data,
+  onCreateAnother,
+  creatingAnother = false,
+}: {
+  roast: string;
+  data: SpotifyData;
+  onCreateAnother?: () => void;
+  creatingAnother?: boolean;
+}) {
   const cardRef = useRef<HTMLDivElement>(null);
   const topArtists = (data.topArtists ?? []).slice(0, 5);
   const topTracks = (data.topTracks ?? []).slice(0, 3);
@@ -47,9 +57,23 @@ export default function RoastCard({ roast, data }: { roast: string; data: Spotif
       </div>
 
       <div className={styles.actions}>
-        <button type="button" className={styles.downloadBtn} onClick={handleDownload}>
-          <span className={styles.downloadInner}>Save the roast</span>
-        </button>
+        <div className={styles.btnRow}>
+          <button type="button" className={styles.downloadBtn} onClick={handleDownload}>
+            <span className={styles.downloadInner}>Save the roast</span>
+          </button>
+          {onCreateAnother && (
+            <button
+              type="button"
+              className={styles.againBtn}
+              onClick={onCreateAnother}
+              disabled={creatingAnother}
+            >
+              <span className={styles.againInner}>
+                {creatingAnother ? 'Checking wallet…' : 'Create another card'}
+              </span>
+            </button>
+          )}
+        </div>
         <a href="/api/auth/logout" className={styles.logoutLink} onClick={clearStoredRoast}>
           Different account
         </a>

@@ -31,19 +31,44 @@ function isSubscriptionError(status: number | undefined, message: string): boole
   return status === 403 && /premium|subscription/i.test(message);
 }
 
-export async function POST() {
-  // Return the initial roast if this browser already generated one
+function isLlmBillingError(status: number | undefined, message: string): boolean {
+  return status === 402 || status === 429 || /credit|quota|billing|trial|limit/i.test(message);
+}
+
+function brokeLlmResponse() {
+  return NextResponse.json(
+    {
+      error: 'Sorry, the owner is too broke to afford an LLM subscription.',
+      code: 'BROKE_LLM',
+    },
+    { status: 429 }
+  );
+}
+
+export async function POST(request: Request) {
+  let regenerate = false;
+  try {
+    const body = (await request.json()) as { regenerate?: boolean };
+    regenerate = Boolean(body?.regenerate);
+  } catch {
+    // Empty body on initial roast load
+  }
+
   const cached = await getCachedRoast();
+  const alreadyRoasted = await isAlreadyRoasted();
+
+  if (regenerate && (cached || alreadyRoasted)) {
+    return brokeLlmResponse();
+  }
+
+  // Return the initial roast if this browser already generated one
   if (cached) {
     return NextResponse.json(cached);
   }
 
   // Rate limit: one roast per browser when no cookie cache exists
-  if (await isAlreadyRoasted()) {
-    return NextResponse.json(
-      { error: "You've already been roasted! Try a different browser 😈" },
-      { status: 429 }
-    );
+  if (alreadyRoasted) {
+    return brokeLlmResponse();
   }
 
   const token = await getSessionToken();
@@ -75,7 +100,19 @@ export async function POST() {
     const topGenres = extractTopGenres(topArtists);
     const spotifyData = { profile, topArtists, topTracks, topGenres };
     const prompt = buildRoastPrompt(spotifyData);
-    const roast = await generateRoast(prompt);
+
+    let roast: string;
+    try {
+      roast = await generateRoast(prompt);
+    } catch (llmErr: unknown) {
+      const llmStatus = (llmErr as { response?: { status?: number } }).response?.status;
+      const llmMessage = getErrorMessage(llmErr);
+      if (isLlmBillingError(llmStatus, llmMessage)) {
+        console.error('[roast] llm error', llmStatus, llmMessage);
+        return brokeLlmResponse();
+      }
+      throw llmErr;
+    }
 
     const res = NextResponse.json({ roast, data: spotifyData });
     res.cookies.set('roast_used', '2', ROAST_COOKIE_OPTS);

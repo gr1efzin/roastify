@@ -69,6 +69,13 @@
   gap: 14px;
 }
 
+.btnRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
 .downloadBtn {
   display: inline-flex;
   align-items: center;
@@ -89,9 +96,36 @@
   background: #2be36c;
 }
 
-.downloadBtn:focus-visible {
+.downloadBtn:focus-visible,
+.againBtn:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 4px;
+}
+
+.againBtn {
+  display: inline-flex;
+  align-items: center;
+  padding: 15px 24px;
+  border: 1px solid var(--dim);
+  color: var(--ink);
+  font-size: 1.02rem;
+  font-weight: 600;
+  transform: skewX(-10deg);
+}
+
+.againInner {
+  display: inline-block;
+  transform: skewX(10deg);
+}
+
+.againBtn:hover:not(:disabled) {
+  border-color: var(--muted);
+  background: var(--bg-lift);
+}
+
+.againBtn:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 .logoutLink {

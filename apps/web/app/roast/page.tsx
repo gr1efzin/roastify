@@ -15,9 +15,10 @@ interface RoastResult {
 }
 
 export default function RoastPage() {
-  const [state, setState] = useState<'loading' | 'done' | 'error' | 'used' | 'no_premium'>('loading');
+  const [state, setState] = useState<'loading' | 'done' | 'error' | 'no_premium' | 'no_llm'>('loading');
   const [result, setResult] = useState<RoastResult | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [creatingAnother, setCreatingAnother] = useState(false);
 
   useEffect(() => {
     axios
@@ -32,13 +33,13 @@ export default function RoastPage() {
         const code = err.response?.data?.code;
         const msg = err.response?.data?.error ?? '';
 
-        if (status === 429) {
+        if (status === 429 || code === 'BROKE_LLM') {
           const saved = loadStoredRoast();
           if (saved) {
             setResult(saved);
             setState('done');
           } else {
-            setState('used');
+            setState('no_llm');
           }
         } else if (status === 401) {
           window.location.href = '/';
@@ -51,6 +52,30 @@ export default function RoastPage() {
       });
   }, []);
 
+  const handleCreateAnother = async () => {
+    setCreatingAnother(true);
+    try {
+      const res = await axios.post<RoastResult>('/api/roast', { regenerate: true });
+      saveStoredRoast(res.data);
+      setResult(res.data);
+      setState('done');
+    } catch (err: unknown) {
+      const axErr = err as { response?: { status?: number; data?: { code?: string; error?: string } } };
+      const status = axErr.response?.status;
+      const code = axErr.response?.data?.code;
+      if (status === 429 || code === 'BROKE_LLM') {
+        setState('no_llm');
+      } else if (status === 401) {
+        window.location.href = '/';
+      } else {
+        setErrorMsg(axErr.response?.data?.error ?? 'Something went wrong.');
+        setState('error');
+      }
+    } finally {
+      setCreatingAnother(false);
+    }
+  };
+
   if (state === 'loading') {
     return (
       <main>
@@ -60,7 +85,16 @@ export default function RoastPage() {
   }
 
   if (state === 'no_premium') {
-    return <OopsView />;
+    return <OopsView reason="no_premium" />;
+  }
+
+  if (state === 'no_llm') {
+    return (
+      <OopsView
+        reason="no_llm"
+        onBackToRoast={result ? () => setState('done') : undefined}
+      />
+    );
   }
 
   if (state === 'done' && result) {
@@ -89,20 +123,13 @@ export default function RoastPage() {
             ))}
           </ul>
 
-          <RoastCard roast={result.roast} data={result.data} />
+          <RoastCard
+            roast={result.roast}
+            data={result.data}
+            onCreateAnother={handleCreateAnother}
+            creatingAnother={creatingAnother}
+          />
         </div>
-      </main>
-    );
-  }
-
-  if (state === 'used') {
-    return (
-      <main className={styles.messageBox}>
-        <h1>Already roasted in this browser</h1>
-        <p>One roast per browser. Open another if you want a second copy.</p>
-        <a href="/" className={styles.homeLink}>
-          <span className={styles.homeLinkInner}>Back</span>
-        </a>
       </main>
     );
   }

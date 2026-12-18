@@ -44,13 +44,21 @@
   color: var(--muted);
 }
 
-.homeLink {
+.actions {
   margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.homeLink {
   display: inline-flex;
   align-self: flex-start;
   padding: 16px 26px;
   background: var(--acid);
   color: var(--acid-ink);
+  font-size: 1rem;
   font-weight: 600;
   transform: skewX(-10deg);
 }
@@ -67,4 +75,13 @@
 .homeLink:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 4px;
+}
+
+.secondaryLink {
+  color: var(--dim);
+  font-size: 0.95rem;
+}
+
+.secondaryLink:hover {
+  color: var(--ink);
 }
